@@ -1,0 +1,209 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTimeHHMM(val) {
+      return val is string && val.size() == 5 && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'remindersEnabled',
+          'quietHoursStart', 'quietHoursEnd', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'remindersEnabled',
+          'quietHoursStart', 'quietHoursEnd', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string
+        && data.email.size() >= 3 && data.email.size() <= 120
+        && data.remindersEnabled is bool
+        && isValidTimeHHMM(data.quietHoursStart)
+        && isValidTimeHHMM(data.quietHoursEnd)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHabit(data, habitId, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'category', 'frequency',
+          'targetDays', 'reminderEnabled', 'reminderTime',
+          'accentColor', 'archived', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'category', 'frequency',
+          'targetDays', 'reminderEnabled', 'reminderTime',
+          'accentColor', 'archived', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == habitId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.title is string
+        && data.title.size() >= 1 && data.title.size() <= 80
+        && data.category is string
+        && data.category in ['Health', 'Focus', 'Fitness', 'Learning', 'Routine']
+        && data.frequency is string
+        && data.frequency in ['daily', 'weekdays', 'weekends', 'custom']
+        && data.targetDays is list
+        && data.targetDays.size() >= 1 && data.targetDays.size() <= 7
+        && data.targetDays[0] is int
+        && data.targetDays.hasOnly([0, 1, 2, 3, 4, 5, 6])
+        && data.reminderEnabled is bool
+        && isValidTimeHHMM(data.reminderTime)
+        && data.accentColor is string
+        && data.accentColor in ['teal', 'blue', 'amber', 'rose', 'violet', 'slate']
+        && data.archived is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCheckin(data, checkinId, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'habitId', 'dateKey', 'note', 'completedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'habitId', 'dateKey', 'note', 'completedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == checkinId
+        && isValidId(data.ownerId)
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.habitId)
+        && isValidDateKey(data.dateKey)
+        && data.id == (data.habitId + '_' + data.dateKey)
+        && data.note is string
+        && data.note.size() <= 240
+        && data.completedAt is timestamp;
+    }
+
+    // User profile (PII isolated strictly to owner)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'remindersEnabled',
+          'quietHoursStart', 'quietHoursEnd', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // User habits subcollection
+      match /habits/{habitId} {
+        allow get: if isSignedIn() && isOwner(userId) && isValidId(userId) && isValidId(habitId);
+        allow list: if isSignedIn() && isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(habitId)
+          && isValidHabit(incoming(), habitId, userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(habitId)
+          && isValidHabit(incoming(), habitId, userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Edit full habit settings
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'category', 'frequency', 'targetDays',
+              'reminderEnabled', 'reminderTime', 'accentColor', 'updatedAt'
+            ]) ||
+            // Action: Toggle or update reminder schedule
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'reminderEnabled', 'reminderTime', 'updatedAt'
+            ]) ||
+            // Action: Archive or unarchive habit
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'archived', 'updatedAt'
+            ])
+          );
+        allow delete: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(habitId);
+      }
+
+      // Daily check-ins subcollection
+      match /checkins/{checkinId} {
+        allow get: if isSignedIn() && isOwner(userId) && isValidId(userId) && isValidId(checkinId);
+        allow list: if isSignedIn() && isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(checkinId)
+          && isValidCheckin(incoming(), checkinId, userId)
+          && incoming().completedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/habits/$(incoming().habitId));
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(userId)
+          && isValidId(checkinId)
+          && isValidCheckin(incoming(), checkinId, userId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().habitId == existing().habitId
+          && incoming().dateKey == existing().dateKey
+          && incoming().completedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['note', 'completedAt']);
+        allow delete: if isVerified() && isOwner(userId) && isValidId(userId) && isValidId(checkinId);
+      }
+    }
+  }
+}

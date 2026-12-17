@@ -1,0 +1,222 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and global reminder preferences.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated Firebase UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "User display name."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "User email address (PII restricted to owner)."
+        },
+        "remindersEnabled": {
+          "type": "boolean",
+          "description": "Global toggle for browser and in-app habit reminders."
+        },
+        "quietHoursStart": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Optional start of quiet hours in HH:mm 24-hour format."
+        },
+        "quietHoursEnd": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Optional end of quiet hours in HH:mm 24-hour format."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "remindersEnabled",
+        "quietHoursStart",
+        "quietHoursEnd",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "A user-defined recurring habit with schedule and reminder configuration.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Habit document ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the habit owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Short habit name."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Health", "Focus", "Fitness", "Learning", "Routine"],
+          "description": "Habit category."
+        },
+        "frequency": {
+          "type": "string",
+          "enum": ["daily", "weekdays", "weekends", "custom"],
+          "description": "Recurrence preset."
+        },
+        "targetDays": {
+          "type": "array",
+          "description": "Array of weekday integers (0=Sunday..6=Saturday), max 7 items."
+        },
+        "reminderEnabled": {
+          "type": "boolean",
+          "description": "Whether scheduled reminders are active for this habit."
+        },
+        "reminderTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Scheduled reminder time in HH:mm 24-hour format."
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["teal", "blue", "amber", "rose", "violet", "slate"],
+          "description": "Visual accent token for the habit."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the habit is archived."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "category",
+        "frequency",
+        "targetDays",
+        "reminderEnabled",
+        "reminderTime",
+        "accentColor",
+        "archived",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Checkin": {
+      "title": "Checkin",
+      "description": "A daily completion record for a specific habit on a specific local calendar date.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Deterministic check-in ID ({habitId}_{YYYY-MM-DD})."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase UID of the owner."
+        },
+        "habitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the parent Habit document."
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Calendar date in YYYY-MM-DD format."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240,
+          "description": "Optional brief reflection note for the check-in."
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of completion."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "habitId",
+        "dateKey",
+        "note",
+        "completedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile and reminder settings."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/Habit" },
+      "description": "User-owned habits subcollection."
+    },
+    "/users/{userId}/checkins/{checkinId}": {
+      "schema": { "$ref": "#/entities/Checkin" },
+      "description": "Daily habit check-in completion records keyed by {habitId}_{YYYY-MM-DD}."
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Habit Tracker",
+  "description": "Track daily check-ins, build lasting streak counters, and stay consistent with smart reminder notifications.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
